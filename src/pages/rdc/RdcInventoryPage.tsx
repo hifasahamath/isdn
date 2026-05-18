@@ -1,0 +1,142 @@
+import { useState, useMemo } from "react";
+import { PageHeader } from "@/components/PageHeader";
+import { useAuth } from "@/context/AuthContext";
+import { useInventoryByRdc, useProducts, useCategories, useRdcs } from "@/hooks/useSupabaseData";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import { Search, AlertTriangle, Loader2 } from "lucide-react";
+
+export default function RdcInventoryPage() {
+  const { user } = useAuth();
+  const rdcId = user?.assignedRdcId || "";
+  const { data: rdcs = [] } = useRdcs();
+  const rdc = rdcs.find((r) => r.id === rdcId);
+  const { data: inventory = [], isLoading } = useInventoryByRdc(rdcId);
+  const { data: products = [] } = useProducts();
+  const { data: categories = [] } = useCategories();
+
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+
+  const rows = useMemo(() => {
+    return inventory
+      .map((inv) => {
+        const product = products.find((p) => p.id === inv.productId);
+        if (!product) return null;
+        const category = categories.find((c) => c.id === product.categoryId);
+        return { inv, product, category };
+      })
+      .filter((r): r is NonNullable<typeof r> => {
+        if (!r) return false;
+        if (categoryFilter !== "all" && r.product.categoryId !== categoryFilter) return false;
+        if (search) {
+          const q = search.toLowerCase();
+          return (
+            r.product.name.toLowerCase().includes(q) ||
+            r.product.sku.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => a.inv.quantityAvailable - b.inv.quantityAvailable);
+  }, [inventory, products, categories, search, categoryFilter]);
+
+  const lowStockCount = inventory.filter((i) => i.quantityAvailable <= i.reorderLevel).length;
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Local Inventory"
+        description={`Stock levels for ${rdc?.name ?? rdcId}. ${lowStockCount} item(s) below reorder level.`}
+      />
+
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search by name or SKU…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+          <SelectTrigger className="w-full sm:w-48">
+            <SelectValue placeholder="All Categories" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Categories</SelectItem>
+            {categories.map((c) => (
+              <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <Card>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Product</TableHead>
+                <TableHead>SKU</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead className="text-right">Available</TableHead>
+                <TableHead className="text-right">Reorder Level</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map(({ inv, product, category }) => {
+                const isLow = inv.quantityAvailable <= inv.reorderLevel;
+                return (
+                  <TableRow key={inv.id} className={isLow ? "bg-destructive/5" : ""}>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <img src={product.imageUrl} alt={product.name} className="h-8 w-8 rounded object-cover" />
+                        <span className="font-medium text-sm">{product.name}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{product.sku}</TableCell>
+                    <TableCell className="text-sm">{category?.name}</TableCell>
+                    <TableCell className="text-right font-semibold">{inv.quantityAvailable}</TableCell>
+                    <TableCell className="text-right text-muted-foreground">{inv.reorderLevel}</TableCell>
+                    <TableCell>
+                      {isLow ? (
+                        <Badge variant="destructive" className="gap-1">
+                          <AlertTriangle className="h-3 w-3" /> Low
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary">In Stock</Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+              {rows.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                    No inventory items match your search.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

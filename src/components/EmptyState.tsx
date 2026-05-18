@@ -1,0 +1,37 @@
+import { Skeleton } from "@/components/ui/skeleton";
+import { Package } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export function LoadingState({ className }: { className?: string }) {
+  return (
+    <div className={cn("space-y-4 p-6", className)}>
+      <Skeleton className="h-8 w-48" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-28 rounded-lg" />
+        ))}
+      </div>
+      <Skeleton className="h-64 rounded-lg" />
+    </div>
+  );
+}
+
+interface EmptyStateProps {
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+  className?: string;
+}
+
+export function EmptyState({ title, description, action, className }: EmptyStateProps) {
+  return (
+    <div className={cn("flex flex-col items-center justify-center py-16 text-center", className)}>
+      <div className="rounded-full bg-muted p-4 mb-4">
+        <Package className="h-8 w-8 text-muted-foreground" />
+      </div>
+      <h3 className="text-lg font-semibold">{title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground max-w-sm">{description}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
